@@ -66,14 +66,12 @@ def load_template() -> tuple[str, str]:
     return template, css
 
 
-def calc_link_to_root(path: Path) -> str:
-    # Calculate relative path to the site root
-    # When path is "in/foo/bar.md", returns "../"
-    # When path is "in/index.md", return "./"
-    if len(path.parts) == 2:
-        return "./"
-    else:
-        return "../" * (len(path.parts) - 2)
+def calc_link_to_root(path: Path, input_dir: Path | None = None) -> str:
+    # Without an explicit input directory, keep treating the first part as the root.
+    if input_dir is None:
+        input_dir = Path(*path.parts[:1])
+    depth = len(path.relative_to(input_dir).parent.parts)
+    return "../" * depth or "./"
 
 
 def is_excluded(path: Path, config: dict[str, Any]) -> bool:
@@ -92,22 +90,19 @@ def load_markdown_files(config: dict[str, Any]) -> list[MarkDownFile]:
     # Retuen a list of MarkDown instances.
     print("collecting target markdown files...")
     markdown_files = []
-    input_paths = Path(config["input_dir"]).glob("**/*.md")
+    input_dir = Path(config["input_dir"])
+    input_paths = input_dir.glob("**/*.md")
     for path in input_paths:
         print(path, " is detected")
         if is_excluded(path, config):
             continue
-        output_dir = Path(config["output_dir"], *path.parts[1:-1])
-        output_html_file_name = path.stem + ".html"
-        output_path = Path(output_dir, output_html_file_name)
+        relative_html = path.relative_to(input_dir).with_suffix(".html")
+        output_path = Path(config["output_dir"]) / relative_html
+        output_dir = output_path.parent
         stat = os.stat(path)
-        if len(path.parts[1:-1]) > 0:
-            link = "./".join(path.parts[1:-1]) + "/" + output_html_file_name
-        else:
-            link = output_html_file_name
-
-        category = "/".join(path.parts[1:-1])
-        link_to_root = calc_link_to_root(path)
+        link = relative_html.as_posix()
+        category = "/".join(relative_html.parent.parts)
+        link_to_root = calc_link_to_root(path, input_dir)
 
         # Read All Documents
         with open(path) as f:
